@@ -2,6 +2,10 @@
 
 A full-stack **MERN** movie streaming platform with subscriptions, an AI movie assistant and a complete admin dashboard.
 
+**🔗 Live demo:** [movie-hub-gilt-nine.vercel.app](https://movie-hub-gilt-nine.vercel.app) &nbsp;·&nbsp; **API:** [movie-hub-feb7.onrender.com/api/health](https://movie-hub-feb7.onrender.com/api/health)
+
+> Hosted on free tiers - the first request may take ~30-60 s while the API wakes up.
+
 ![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
 ![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?logo=tailwindcss&logoColor=white)
