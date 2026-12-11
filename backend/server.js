@@ -20,9 +20,17 @@ if (missing.length) {
 }
 
 const PORT = process.env.PORT || 5000;
+// Comma-separated list. A "*" matches one subdomain label, e.g.
+// https://movie-*-my-team.vercel.app for Vercel's per-deployment URLs.
 const CLIENT_ORIGINS = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .split(',')
-  .map((origin) => origin.trim());
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+  .map((origin) =>
+    origin.includes('*')
+      ? new RegExp(`^${origin.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+')}$`, 'i')
+      : origin,
+  );
 
 // ---- App setup ---------------------------------------------------------------
 const app = express();
