@@ -1,15 +1,17 @@
+/**
+ * Seeds categories, actors, movies and two demo accounts.
+ * WARNING: replaces all existing categories, actors and movies.
+ * Usage: npm run seed
+ */
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 const mongoose = require('mongoose');
-const dotenv = require('dotenv');
 const bcrypt = require('bcryptjs');
 
-const User = require('./models/User');
-const Category = require('./models/Category');
-const Actor = require('./models/Actor');
-const Movie = require('./models/Movie');
-
-dotenv.config();
-
-const MONGO_URI = process.env.MONGO_URI;
+const User = require('../models/User');
+const Category = require('../models/Category');
+const Actor = require('../models/Actor');
+const Movie = require('../models/Movie');
 
 const categoriesData = [
   { category_id: 1, name: 'Action' },
@@ -76,8 +78,8 @@ const moviesData = [
   { movie_id: 34, title: 'How to Train Your Dragon', release_date: new Date('2025-06-13'), summary: 'On the rugged isle of Berk, where Vikings and dragons have long been enemies, inventive teen Hiccup befriends a rare Night Fury dragon named Toothless. Their bond challenges Viking traditions and the very foundations of Viking society', director: 'Dean DeBlois', runtime_minutes: 125, trailer_url: 'https://youtu.be/22w7z_lT6YM?si=zNLHxxk8z8t_xHnh', category_id: 9, language: 'English' },
   { movie_id: 35, title: 'Bhoot Police', release_date: new Date('2021-09-10'), summary: 'Two brothers, Vibhooti and Chiraunji, have fought for their share of ghosts. A new case forces them to rethink their own abilities and beliefs.', director: 'Pawan Kripalani', runtime_minutes: 129, trailer_url: 'https://www.youtube.com/embed/oBpG-qSd9lM', category_id: 2, language: 'Hindi' },
   { movie_id: 36, title: '100 Days of Love', release_date: new Date('2015-02-01'), summary: 'Despite their strained history as children, a columnist falls in love with his schoolmate when they meet after years. Just as he decides to win her heart, he learns that she is engaged to another man.', director: 'Januse Mohammed Majeed', runtime_minutes: 155, trailer_url: 'https://www.youtube.com/embed/q23px5zEnXk', category_id: 7, language: 'Hindi' },
-  { movie_id: 37, title: 'The Notebook', release_date: new Date('2004-02-06'), summary: 'When Evelyn Salt (Angelina Jolie) became a CIA officer, she swore an oath to duty, honor and country. But, when a defector accuses her of being a Russian spy, Salt\'s oath is put to the test. Now a fugitive, Salt must use every skill gained from years of training and experience to evade capture, but the more she tries to prove her innocence, the more guilty she seems.', director: 'Nick Cassavetes', runtime_minutes: 123, trailer_url: 'https://www.youtube.com/embed/BjJcYdEOI0k', category_id: 7, language: 'English' },
-  { movie_id: 38, title: 'The Conjuring', release_date: new Date('2013-01-07'), summary: 'In 1970, paranormal investigators and demonologist...', director: 'James Wan', runtime_minutes: 112, trailer_url: 'https://www.youtube.com/embed/h9Q4zZS2v1k', category_id: 5, language: 'English' }
+  { movie_id: 37, title: 'The Notebook', release_date: new Date('2004-02-06'), summary: 'In a nursing home, an elderly man reads a story from a faded notebook to a fellow resident: the tale of Noah and Allie, two young lovers from different social classes whose summer romance in 1940s North Carolina is tested by war, family and time.', director: 'Nick Cassavetes', runtime_minutes: 123, trailer_url: 'https://www.youtube.com/embed/BjJcYdEOI0k', category_id: 7, language: 'English' },
+  { movie_id: 38, title: 'The Conjuring', release_date: new Date('2013-01-07'), summary: 'In 1971, paranormal investigators Ed and Lorraine Warren help a family terrorised by a dark presence in their secluded Rhode Island farmhouse.', director: 'James Wan', runtime_minutes: 112, trailer_url: 'https://www.youtube.com/embed/h9Q4zZS2v1k', category_id: 5, language: 'English' }
 ];
 
 const actormovielink = [
@@ -93,27 +95,32 @@ const actormovielink = [
   { movie_id: 38, actor_id: 83 }, { movie_id: 38, actor_id: 84 }, { movie_id: 38, actor_id: 85 }, { movie_id: 38, actor_id: 86 }
 ];
 
+// Titles anyone can watch without a subscription
+const FREE_PREVIEW_IDS = [29, 33, 38];
+
 const seedData = async () => {
   try {
-    await mongoose.connect(MONGO_URI);
-    console.log('Connected to MongoDB Atlas');
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('Connected to MongoDB');
 
-    // Clear existing data
-    await User.deleteMany({});
+    // Clear catalogue data (user accounts are kept)
     await Category.deleteMany({});
     await Actor.deleteMany({});
     await Movie.deleteMany({});
 
     console.log('Existing data cleared');
 
-    // Seed Users
-    const adminPassword = await bcrypt.hash('admin123', 10);
-    const userPassword = await bcrypt.hash('user123', 10);
-    await User.create([
-      { name: 'Admin', email: 'admin@filmmania.com', password: adminPassword, subscribed: true, isAdmin: true },
-      { name: 'example', email: 'example@gmail.com', password: userPassword, subscribed: false, isAdmin: false }
-    ]);
-    console.log('Users seeded');
+    // Demo accounts (created only if missing)
+    const demoUsers = [
+      { name: 'Admin', email: process.env.ADMIN_EMAIL || 'admin@moviehub.com', password: process.env.ADMIN_PASSWORD || 'admin123', subscribed: true, plan: 'premium', isAdmin: true },
+      { name: 'Demo User', email: 'demo@moviehub.com', password: 'demo1234', subscribed: false, isAdmin: false }
+    ];
+    for (const demo of demoUsers) {
+      if (!(await User.exists({ email: demo.email }))) {
+        await User.create({ ...demo, password: await bcrypt.hash(demo.password, 10) });
+        console.log(`Created ${demo.email} / ${demo.password}`);
+      }
+    }
 
     // Seed Categories
     const insertedCategories = await Category.insertMany(categoriesData);
@@ -141,15 +148,16 @@ const seedData = async () => {
         trailer_url: movie.trailer_url,
         category: category ? category._id : null,
         language: movie.language,
-        actors: actors
+        actors: actors,
+        is_sample: FREE_PREVIEW_IDS.includes(movie.movie_id)
       };
     });
 
     await Movie.insertMany(moviesToInsert);
     console.log('Movies seeded');
 
-    console.log('Data migration successful!');
-    process.exit();
+    console.log('Seeding complete!');
+    process.exit(0);
   } catch (err) {
     console.error('Error seeding data:', err);
     process.exit(1);

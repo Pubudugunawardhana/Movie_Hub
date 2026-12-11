@@ -1,11 +1,9 @@
 const express = require('express');
-const router = express.Router();
 const actorController = require('../controllers/actorController');
 const { protect, admin } = require('../middleware/auth');
-const multer = require('multer');
+const { upload } = require('../middleware/upload');
 
-const storage = multer.memoryStorage();
-const upload = multer({ storage: storage });
+const router = express.Router();
 
 router.get('/', actorController.getActors);
 router.post('/', protect, admin, upload.single('photo'), actorController.createActor);

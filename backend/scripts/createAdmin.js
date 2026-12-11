@@ -1,41 +1,41 @@
+/**
+ * Creates (or promotes) an admin account.
+ * Usage: npm run create-admin
+ * Optional env: ADMIN_EMAIL, ADMIN_PASSWORD
+ */
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-require('dotenv').config();
+const User = require('../models/User');
 
-const User = require('./models/User');
+const email = process.env.ADMIN_EMAIL || 'admin@moviehub.com';
+const password = process.env.ADMIN_PASSWORD || 'admin123';
 
-const createAdmin = async () => {
+(async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
-    console.log('MongoDB connected');
+    const existing = await User.findOne({ email });
 
-    // Check if admin already exists
-    const existing = await User.findOne({ email: 'admin@moviehub.com' });
     if (existing) {
-      console.log('Admin user already exists!');
-      console.log('Email: admin@moviehub.com');
-      console.log('Password: admin123');
-      process.exit(0);
+      existing.isAdmin = true;
+      existing.isActive = true;
+      await existing.save();
+      console.log(`${email} already exists - ensured it has admin rights.`);
+    } else {
+      await User.create({
+        name: 'Admin',
+        email,
+        password: await bcrypt.hash(password, 10),
+        isAdmin: true,
+        subscribed: true,
+        plan: 'premium',
+      });
+      console.log(`Admin created: ${email} / ${password}`);
     }
-
-    const hashedPassword = await bcrypt.hash('admin123', 10);
-    const admin = new User({
-      name: 'Admin',
-      email: 'admin@moviehub.com',
-      password: hashedPassword,
-      isAdmin: true,
-      subscribed: true,
-    });
-
-    await admin.save();
-    console.log('✅ Admin user created successfully!');
-    console.log('Email   : admin@moviehub.com');
-    console.log('Password: admin123');
     process.exit(0);
   } catch (err) {
     console.error('Error:', err.message);
     process.exit(1);
   }
-};
-
-createAdmin();
+})();

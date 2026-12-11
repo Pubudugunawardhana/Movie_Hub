@@ -1,90 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import axios from 'axios';
-import { Play, Info } from 'lucide-react';
+import { Search as SearchIcon, SearchX } from 'lucide-react';
+import useApi from '../hooks/useApi';
+import { MovieGrid } from '../components/MovieCard';
+import EmptyState from '../components/EmptyState';
+import { LANGUAGES } from '../lib/constants';
 
-const Search = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const initialQuery = searchParams.get('q') || '';
+function SearchBar({ initialQuery, onSearch }) {
   const [query, setQuery] = useState(initialQuery);
-  const [language, setLanguage] = useState('');
-  const [movies, setMovies] = useState([]);
-  const [loading, setLoading] = useState(false);
+  return (
+    <form
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSearch(query.trim());
+      }}
+      className="relative flex-1"
+    >
+      <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search by title..."
+        aria-label="Search by title"
+        autoFocus
+        className="input py-3.5 pl-12 pr-28"
+      />
+      <button type="submit" className="btn-primary absolute right-1.5 top-1/2 -translate-y-1/2 py-2">Search</button>
+    </form>
+  );
+}
 
-  const fetchResults = async () => {
-    setLoading(true);
-    try {
-      const currentQuery = searchParams.get('q') || '';
-      const res = await axios.get(`http://localhost:5000/api/movies/search?query=${currentQuery}&language=${language}`);
-      setMovies(res.data);
-      if (currentQuery !== query) setQuery(currentQuery);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+export default function Search() {
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') || '';
+  const language = params.get('language') || '';
 
-  useEffect(() => {
-    fetchResults();
-  }, [searchParams, language]);
+  const apiParams = new URLSearchParams();
+  if (q) apiParams.set('query', q);
+  if (language) apiParams.set('language', language);
+  const { data: movies = [], loading, error } = useApi(`/movies/search?${apiParams}`);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    setSearchParams({ q: query });
+  const update = (key, value) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
   };
 
   return (
-    <div className="min-h-screen pt-24 px-6 md:px-12">
-      <h1 className="text-3xl font-bold mb-8">Search Movies</h1>
-      
-      <div className="flex flex-col md:flex-row gap-4 mb-10">
-        <form onSubmit={handleSearch} className="flex-1 flex gap-2">
-          <input 
-            type="text" 
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title..."
-            className="flex-1 bg-secondary text-white p-3 rounded focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-          <button type="submit" className="bg-primary px-6 rounded font-bold hover:bg-primary/90">Search</button>
-        </form>
-        <select 
-          value={language} 
-          onChange={(e) => setLanguage(e.target.value)}
-          className="bg-secondary text-white p-3 rounded focus:outline-none"
-        >
-          <option value="">All Languages</option>
-          <option value="English">English</option>
-          <option value="Tamil">Tamil</option>
-          <option value="Sinhala">Sinhala</option>
-          <option value="Hindi">Hindi</option>
+    <div className="mx-auto max-w-[1600px] px-6 pt-28 md:px-12">
+      <h1 className="mb-6 text-4xl font-black tracking-tight">Search</h1>
+
+      <div className="mb-8 flex flex-col gap-3 md:flex-row">
+        {/* key resets the input when the query changes from the navbar */}
+        <SearchBar key={q} initialQuery={q} onSearch={(value) => update('q', value)} />
+        <select value={language} onChange={(e) => update('language', e.target.value)} aria-label="Language" className="input md:w-52">
+          <option value="">All languages</option>
+          {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
         </select>
       </div>
 
-      {loading ? (
-        <div className="text-center py-20 text-gray-400">Loading results...</div>
+      {!loading && (
+        <p className="mb-4 text-sm text-gray-400">
+          {movies.length} {movies.length === 1 ? 'result' : 'results'}
+          {q && <> for <span className="font-semibold text-white">&ldquo;{q}&rdquo;</span></>}
+        </p>
+      )}
+
+      {error ? (
+        <EmptyState icon={SearchX} title="Search failed" description={error} />
+      ) : !loading && movies.length === 0 ? (
+        <EmptyState icon={SearchX} title="No results found" description="Check the spelling or try a different language filter." />
       ) : (
-        <div>
-          <h2 className="text-xl mb-4 text-gray-300">Found {movies.length} results</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {movies.map(movie => (
-              <div key={movie.movie_id} className="group relative overflow-hidden rounded-lg aspect-[2/3] transition-all duration-300 hover:scale-105 cursor-pointer">
-                <img src={movie.poster_url || `https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&q=80&w=1159&sig=${movie.movie_id}`} alt={movie.title} className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-4">
-                  <h3 className="font-bold text-sm">{movie.title}</h3>
-                  <div className="flex gap-2 mt-2">
-                    <button className="p-1.5 bg-white text-black rounded-full"><Play className="w-3 h-3 fill-current" /></button>
-                    <button className="p-1.5 border border-white rounded-full"><Info className="w-3 h-3" /></button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <MovieGrid movies={movies} loading={loading} />
       )}
     </div>
   );
-};
-
-export default Search;
+}

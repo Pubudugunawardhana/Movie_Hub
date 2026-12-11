@@ -1,144 +1,142 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { AuthContext } from '../context/AuthContext';
-import { User, Mail, Lock, Trash2, Save, Crown, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { ArrowRight, Crown, Save, ShieldAlert, Trash2 } from 'lucide-react';
+import useAuth from '../hooks/useAuth';
+import api, { getErrorMessage } from '../lib/api';
+import { getPlan } from '../lib/plans';
+import { formatCurrency } from '../lib/utils';
+import PasswordInput from '../components/PasswordInput';
 
-const UserProfile = () => {
-  const { user, logout } = useContext(AuthContext);
+export default function UserProfile() {
+  const { user, updateUser, logout } = useAuth();
   const navigate = useNavigate();
-  const [name, setName] = useState(user?.name || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [password, setPassword] = useState('');
-  const [success, setSuccess] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({ name: user.name, email: user.email, password: '' });
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      setName(user.name || '');
-      setEmail(user.email || '');
-    }
-  }, [user]);
+  const plan = user.subscribed ? getPlan(user.plan) : null;
+  const onChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  const dirty = form.name !== user.name || form.email !== user.email || form.password;
 
-  const getAuthHeader = () => ({
-    headers: { Authorization: `Bearer ${JSON.parse(localStorage.getItem('userInfo'))?.token}` }
-  });
-
-  const handleUpdate = async (e) => {
+  const save = async (e) => {
     e.preventDefault();
-    setLoading(true); setError(''); setSuccess('');
+    setSaving(true);
     try {
-      await axios.put('http://localhost:5000/api/users/profile', { name, email, password: password || undefined }, getAuthHeader());
-      setSuccess('Profile updated successfully!');
-      setPassword('');
+      const { data } = await api.put('/users/profile', {
+        name: form.name.trim(),
+        email: form.email.trim(),
+        ...(form.password && { password: form.password }),
+      });
+      updateUser(data);
+      setForm({ name: data.name, email: data.email, password: '' });
+      toast.success('Profile updated');
     } catch (err) {
-      setError(err.response?.data?.message || 'Update failed');
+      toast.error(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete your account? This cannot be undone.')) return;
+  const cancelSubscription = async () => {
+    if (!window.confirm('Cancel your subscription? You will lose access to premium titles.')) return;
+    setBusy(true);
     try {
-      await axios.delete('http://localhost:5000/api/users/profile', getAuthHeader());
-      logout();
-      navigate('/');
+      const { data } = await api.post('/payment/cancel');
+      updateUser(data.user);
+      toast.success('Subscription cancelled');
     } catch (err) {
-      setError('Failed to delete account');
+      toast.error(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (!window.confirm('Permanently delete your account? This cannot be undone.')) return;
+    setBusy(true);
+    try {
+      await api.delete('/users/profile');
+      logout();
+      toast.success('Your account has been deleted');
+      navigate('/', { replace: true });
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen pt-28 pb-20 px-6 md:px-12">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center gap-6 mb-10">
-          <div className="w-20 h-20 rounded-full bg-primary/30 flex items-center justify-center text-3xl font-bold text-primary">
-            {user?.name?.[0]?.toUpperCase()}
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold">{user?.name}</h1>
-            <p className="text-gray-400">{user?.email}</p>
-            <span className={`text-xs font-bold mt-1 inline-block px-3 py-1 rounded-full ${user?.subscribed ? 'bg-green-500/20 text-green-400' : 'bg-gray-700 text-gray-400'}`}>
-              {user?.subscribed ? '✓ Subscribed' : 'No Subscription'}
-            </span>
-          </div>
+    <div className="mx-auto max-w-3xl px-6 pt-28">
+      <header className="mb-10 flex items-center gap-5">
+        <div className="grid h-20 w-20 place-items-center rounded-full bg-gradient-to-br from-primary to-red-800 text-3xl font-black">
+          {user.name?.[0]?.toUpperCase()}
         </div>
+        <div>
+          <h1 className="text-3xl font-black tracking-tight">{user.name}</h1>
+          <p className="text-gray-400">{user.email}</p>
+          {user.isAdmin && <span className="mt-1 inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">Administrator</span>}
+        </div>
+      </header>
 
-        <div className="bg-secondary/50 border border-secondary rounded-2xl p-8 backdrop-blur-sm">
-          <h2 className="text-xl font-bold mb-6">Edit Profile</h2>
-          {success && <div className="bg-green-500/20 text-green-400 p-3 rounded mb-4">{success}</div>}
-          {error && <div className="bg-red-500/20 text-red-400 p-3 rounded mb-4">{error}</div>}
-          
-          <form onSubmit={handleUpdate} className="space-y-5">
-            <div>
-              <label className="block text-sm text-gray-400 mb-2 flex items-center gap-2"><User className="w-4 h-4" /> Full Name</label>
-              <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-dark text-white p-4 rounded-lg border border-secondary focus:outline-none focus:border-primary" />
+      <div className="space-y-6">
+        {/* Subscription */}
+        <section className="card p-6 md:p-8">
+          <h2 className="mb-5 flex items-center gap-2 text-lg font-bold"><Crown className="h-5 w-5 text-yellow-400" /> Subscription</h2>
+          {user.subscribed ? (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/10 to-transparent p-5">
+              <div>
+                <p className="text-2xl font-bold capitalize">{plan?.name || user.plan} plan</p>
+                <p className="text-sm text-gray-400">{plan ? `${formatCurrency(plan.price)} / month` : 'Active'} • <span className="text-emerald-400">Active</span></p>
+              </div>
+              <div className="flex gap-2">
+                <Link to="/subscription" className="btn-secondary">Change plan</Link>
+                <button type="button" onClick={cancelSubscription} disabled={busy} className="btn-danger">Cancel</button>
+              </div>
             </div>
-            <div>
-              <label className="block text-sm text-gray-400 mb-2 flex items-center gap-2"><Mail className="w-4 h-4" /> Email</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full bg-dark text-white p-4 rounded-lg border border-secondary focus:outline-none focus:border-primary" />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+              <div>
+                <p className="font-semibold">No active subscription</p>
+                <p className="text-sm text-gray-400">Subscribe to unlock every movie and series.</p>
+              </div>
+              <Link to="/subscription" className="btn-primary">Subscribe <ArrowRight className="h-4 w-4" /></Link>
             </div>
-            <div>
-              <label className="block text-sm text-gray-400 mb-2 flex items-center gap-2"><Lock className="w-4 h-4" /> New Password (leave blank to keep current)</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-dark text-white p-4 rounded-lg border border-secondary focus:outline-none focus:border-primary" />
+          )}
+        </section>
+
+        {/* Profile */}
+        <section className="card p-6 md:p-8">
+          <h2 className="mb-5 text-lg font-bold">Account details</h2>
+          <form onSubmit={save} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="name" className="label">Full name</label>
+                <input id="name" name="name" required maxLength={60} value={form.name} onChange={onChange} className="input" />
+              </div>
+              <div>
+                <label htmlFor="email" className="label">Email</label>
+                <input id="email" name="email" type="email" required value={form.email} onChange={onChange} className="input" />
+              </div>
             </div>
-            <button type="submit" disabled={loading} className="flex items-center gap-2 bg-primary hover:bg-red-700 text-white font-bold px-8 py-3 rounded-xl transition-all">
-              <Save className="w-4 h-4" /> {loading ? 'Saving...' : 'Save Changes'}
+            <PasswordInput id="password" name="password" label="New password" autoComplete="new-password" minLength={6} value={form.password} onChange={onChange} placeholder="Leave blank to keep current password" />
+            <button type="submit" disabled={saving || !dirty} className="btn-primary">
+              <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save changes'}
             </button>
           </form>
+        </section>
 
-          <hr className="border-secondary my-8" />
-
-          {/* Subscription Section */}
-          <div className="mb-8">
-            <h3 className="text-lg font-bold mb-4 flex items-center gap-2"><Crown className="w-5 h-5 text-yellow-400" /> Subscription</h3>
-            {user?.subscribed ? (
-              <div className="bg-gradient-to-r from-[#E50914]/10 to-transparent border border-[#E50914]/30 rounded-xl p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-gray-400 text-sm">Current Plan</p>
-                    <p className="text-2xl font-bold text-white capitalize">{user.plan || 'Premium'} Plan</p>
-                    <span className="text-xs text-green-400 font-semibold">✓ Active</span>
-                  </div>
-                  <button
-                    onClick={() => navigate('/subscription')}
-                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold px-5 py-2.5 rounded-xl transition-all"
-                  >
-                    Change Plan <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-secondary/30 border border-secondary rounded-xl p-6 flex items-center justify-between">
-                <div>
-                  <p className="text-white font-semibold">No Active Subscription</p>
-                  <p className="text-gray-500 text-sm">Subscribe to unlock all movies and series</p>
-                </div>
-                <button
-                  onClick={() => navigate('/subscription')}
-                  className="flex items-center gap-2 bg-[#E50914] hover:bg-red-700 text-white font-bold px-5 py-2.5 rounded-xl transition-all"
-                >
-                  Subscribe Now <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          <hr className="border-secondary my-8" />
-
-          <div>
-            <h3 className="text-lg font-bold text-red-400 mb-2">Danger Zone</h3>
-            <p className="text-gray-500 text-sm mb-4">Permanently delete your account and all associated data.</p>
-            <button onClick={handleDelete} className="flex items-center gap-2 bg-red-500/20 hover:bg-red-500/40 text-red-400 font-bold px-6 py-3 rounded-xl border border-red-500/50 transition-all">
-              <Trash2 className="w-4 h-4" /> Delete My Account
+        {/* Danger zone */}
+        {!user.isAdmin && (
+          <section className="rounded-2xl border border-red-500/30 bg-red-500/[0.04] p-6 md:p-8">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-red-400"><ShieldAlert className="h-5 w-5" /> Danger zone</h2>
+            <p className="mb-4 mt-1 text-sm text-gray-400">Permanently delete your account and your reviews.</p>
+            <button type="button" onClick={deleteAccount} disabled={busy} className="btn-danger">
+              <Trash2 className="h-4 w-4" /> Delete my account
             </button>
-          </div>
-        </div>
+          </section>
+        )}
       </div>
     </div>
   );
-};
-
-export default UserProfile;
+}

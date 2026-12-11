@@ -1,10 +1,14 @@
 {
-  "name": "backend",
+  "name": "moviehub-api",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "REST API for Movie Hub - Express, MongoDB, Stripe and Gemini",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js",
+    "create-admin": "node scripts/createAdmin.js",
+    "actors:photos": "node scripts/updateActorPhotos.js"
   },
   "keywords": [],
   "author": "",
@@ -16,10 +20,15 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.6.1",
     "multer": "^2.1.1",
-    "nodemailer": "^8.0.7",
+    "nodemailer": "^10.6.6",
     "stripe": "^22.1.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

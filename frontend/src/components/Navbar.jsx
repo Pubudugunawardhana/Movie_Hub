@@ -1,87 +1,210 @@
-import React, { useContext, useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, User, LogOut, Film } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { ChevronDown, Crown, LayoutDashboard, LogOut, Menu, Search, User, X } from 'lucide-react';
+import useAuth from '../hooks/useAuth';
+import Logo from './Logo';
+import { cn } from '../lib/utils';
 
-const Navbar = () => {
-  const { user, logout } = useContext(AuthContext);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isScrolled, setIsScrolled] = useState(false);
+const NAV_LINKS = [
+  { to: '/', label: 'Home', end: true },
+  { to: '/movies', label: 'Movies' },
+  { to: '/subscription', label: 'Plans' },
+  { to: '/faq', label: 'FAQ' },
+];
+
+const navLinkClass = ({ isActive }) =>
+  cn('text-sm font-medium transition-colors hover:text-white', isActive ? 'text-white' : 'text-gray-400');
+
+function SearchForm({ onDone, className }) {
+  const [query, setQuery] = useState('');
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 50);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const handleSearch = (e) => {
+  const submit = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/search?q=${searchQuery}`);
-      setSearchQuery('');
-    }
+    const q = query.trim();
+    if (!q) return;
+    navigate(`/search?q=${encodeURIComponent(q)}`);
+    setQuery('');
+    onDone?.();
   };
 
   return (
-    <nav className={`fixed top-0 w-full z-[100] px-6 py-4 flex justify-between items-center transition-colors duration-500 ${isScrolled ? 'bg-dark shadow-lg' : 'bg-gradient-to-b from-black/90 via-black/50 to-transparent'}`}>
-      <Link to="/" className="flex items-center gap-2 text-primary font-bold text-2xl tracking-tighter hover:scale-105 transition-transform">
-        <Film className="w-8 h-8 fill-current" />
-        <span>MOVIEHUB</span>
-      </Link>
-
-      <div className="flex items-center gap-6 text-sm font-medium">
-        <Link to="/" className="hover:text-primary transition-colors">Home</Link>
-        <Link to="/movies" className="hover:text-primary transition-colors">Movies</Link>
-        <Link to="/faq" className="hover:text-primary transition-colors">FAQ</Link>
-        
-        <form onSubmit={handleSearch} className="relative flex items-center">
-          <input 
-            type="text" 
-            placeholder="Search movies..." 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-black/50 border border-secondary rounded-full py-1 px-4 pr-10 text-sm focus:outline-none focus:border-primary transition-colors"
-          />
-          <button type="submit" className="absolute right-3 text-gray-400 hover:text-white">
-            <Search className="w-4 h-4" />
-          </button>
-        </form>
-
-        {user ? (
-          <div className="flex items-center gap-4">
-            {user.subscribed ? (
-              <Link to="/subscription" className="text-[#E50914] font-bold text-xs hidden md:block capitalize border border-[#E50914]/50 px-3 py-1 rounded-full bg-[#E50914]/10 hover:bg-[#E50914]/20 transition-all cursor-pointer">
-                {user.plan && user.plan !== 'none' ? `${user.plan} Plan` : 'Premium Member'}
-              </Link>
-            ) : (
-              <Link to="/subscription" className="hover:text-primary transition-colors hidden md:block font-bold">Subscribe</Link>
-            )}
-            <div className="relative group">
-              <button className="flex items-center gap-2 text-gray-300 hover:text-white transition-colors">
-                <div className="w-8 h-8 rounded-full bg-primary/30 flex items-center justify-center font-bold text-sm text-primary">
-                  {user.name?.[0]?.toUpperCase()}
-                </div>
-              </button>
-              <div className="absolute right-0 top-10 bg-[#1a1a1a] border border-secondary rounded-xl shadow-2xl w-48 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                <Link to="/profile" className="flex items-center gap-2 px-4 py-2 hover:bg-secondary transition-colors text-sm"><User className="w-4 h-4" /> My Profile</Link>
-                {user.isAdmin && <Link to="/admin" className="flex items-center gap-2 px-4 py-2 hover:bg-secondary transition-colors text-sm text-yellow-400"><Film className="w-4 h-4" /> Admin Panel</Link>}
-                <hr className="border-secondary my-1" />
-                <button onClick={logout} className="flex items-center gap-2 w-full px-4 py-2 hover:bg-secondary transition-colors text-sm text-red-400">
-                  <LogOut className="w-4 h-4" /> Sign Out
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3">
-            <Link to="/signin" className="text-white hover:text-primary transition-colors font-medium">Sign In</Link>
-            <Link to="/signup" className="bg-primary px-4 py-1.5 rounded text-white font-semibold hover:bg-red-700 transition-all">Sign Up</Link>
-          </div>
-        )}
-      </div>
-    </nav>
+    <form onSubmit={submit} role="search" className={cn('relative', className)}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search titles..."
+        aria-label="Search movies"
+        className="w-full rounded-full border border-white/10 bg-white/5 py-2 pl-9 pr-4 text-sm placeholder-gray-500 transition focus:border-primary/60 focus:bg-black/60 focus:outline-none"
+      />
+    </form>
   );
-};
+}
 
-export default Navbar;
+function UserMenu({ user, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !ref.current?.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+
+  const item = 'flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-200 transition hover:bg-white/5';
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-white/5"
+      >
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-primary to-red-800 text-sm font-bold">
+          {user.name?.[0]?.toUpperCase() || 'U'}
+        </span>
+        <ChevronDown className={cn('h-4 w-4 text-gray-400 transition', open && 'rotate-180')} />
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-white/10 bg-[#181818]/95 py-2 shadow-2xl backdrop-blur-xl animate-fade-in">
+          <div className="border-b border-white/10 px-4 pb-3 pt-1">
+            <p className="truncate text-sm font-semibold">{user.name}</p>
+            <p className="truncate text-xs text-gray-400">{user.email}</p>
+            {user.subscribed && (
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold capitalize text-primary">
+                <Crown className="h-3 w-3" /> {user.plan !== 'none' ? user.plan : 'Premium'} plan
+              </span>
+            )}
+          </div>
+          <Link role="menuitem" to="/profile" onClick={() => setOpen(false)} className={item}>
+            <User className="h-4 w-4" /> My Account
+          </Link>
+          {user.isAdmin && (
+            <Link role="menuitem" to="/admin" onClick={() => setOpen(false)} className={cn(item, 'text-amber-300')}>
+              <LayoutDashboard className="h-4 w-4" /> Admin Dashboard
+            </Link>
+          )}
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); onLogout(); }} className={cn(item, 'text-red-400')}>
+            <LogOut className="h-4 w-4" /> Sign Out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Navbar() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleLogout = () => {
+    logout();
+    setMobileOpen(false);
+    navigate('/');
+  };
+
+  const closeMobile = () => setMobileOpen(false);
+
+  return (
+    <header
+      className={cn(
+        'fixed inset-x-0 top-0 z-[100] transition-all duration-300',
+        scrolled || mobileOpen
+          ? 'border-b border-white/10 bg-[#0b0b0f]/85 backdrop-blur-xl'
+          : 'bg-gradient-to-b from-black/80 to-transparent'
+      )}
+    >
+      <nav className="mx-auto flex h-16 max-w-[1600px] items-center gap-6 px-4 md:px-8" aria-label="Main">
+        <Logo onClick={closeMobile} />
+
+        <div className="hidden items-center gap-6 lg:flex">
+          {NAV_LINKS.map((l) => (
+            <NavLink key={l.to} to={l.to} end={l.end} className={navLinkClass}>
+              {l.label}
+            </NavLink>
+          ))}
+        </div>
+
+        <div className="ml-auto hidden items-center gap-4 md:flex">
+          <SearchForm className="w-56 lg:w-72" />
+          {user ? (
+            <>
+              {!user.subscribed && !user.isAdmin && (
+                <Link to="/subscription" className="rounded-full bg-primary px-4 py-1.5 text-sm font-semibold transition hover:bg-red-700">
+                  Subscribe
+                </Link>
+              )}
+              <UserMenu user={user} onLogout={handleLogout} />
+            </>
+          ) : (
+            <>
+              <Link to="/signin" className="text-sm font-medium text-gray-300 transition hover:text-white">Sign In</Link>
+              <Link to="/signup" className="rounded-full bg-primary px-4 py-1.5 text-sm font-semibold transition hover:bg-red-700">
+                Get Started
+              </Link>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="ml-auto grid h-10 w-10 place-items-center rounded-lg transition hover:bg-white/10 md:hidden"
+          onClick={() => setMobileOpen((o) => !o)}
+          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={mobileOpen}
+        >
+          {mobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+        </button>
+      </nav>
+
+      {/* Mobile menu */}
+      {mobileOpen && (
+        <div className="border-t border-white/10 px-4 pb-6 pt-4 md:hidden animate-fade-in">
+          <SearchForm onDone={closeMobile} />
+          <div className="mt-4 flex flex-col">
+            {NAV_LINKS.map((l) => (
+              <NavLink key={l.to} to={l.to} end={l.end} onClick={closeMobile} className={({ isActive }) => cn('rounded-lg px-3 py-3 font-medium', isActive ? 'bg-white/10 text-white' : 'text-gray-300')}>
+                {l.label}
+              </NavLink>
+            ))}
+          </div>
+          <div className="mt-4 border-t border-white/10 pt-4">
+            {user ? (
+              <div className="flex flex-col">
+                <Link to="/profile" onClick={closeMobile} className="rounded-lg px-3 py-3 text-gray-300">My Account</Link>
+                {user.isAdmin && <Link to="/admin" onClick={closeMobile} className="rounded-lg px-3 py-3 text-amber-300">Admin Dashboard</Link>}
+                <button type="button" onClick={handleLogout} className="rounded-lg px-3 py-3 text-left text-red-400">Sign Out</button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <Link to="/signin" onClick={closeMobile} className="rounded-lg border border-white/15 py-2.5 text-center font-semibold">Sign In</Link>
+                <Link to="/signup" onClick={closeMobile} className="rounded-lg bg-primary py-2.5 text-center font-semibold">Get Started</Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}

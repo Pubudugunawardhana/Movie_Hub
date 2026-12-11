@@ -1,13 +1,16 @@
-const mongoose = require('mongoose');
+/**
+ * Fills in missing actor photos using Wikipedia page images.
+ * Usage: npm run actors:photos
+ */
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 const https = require('https');
-
-mongoose.connect('mongodb://pubudugunawardhana23_db_user:moviehub123@ac-ai8kmr8-shard-00-00.5afsgy6.mongodb.net:27017,ac-ai8kmr8-shard-00-01.5afsgy6.mongodb.net:27017,ac-ai8kmr8-shard-00-02.5afsgy6.mongodb.net:27017/moviehub?ssl=true&authSource=admin&retryWrites=true&w=majority');
-
-const Actor = mongoose.model('Actor', new mongoose.Schema({ name: String, photo_url: String }));
+const mongoose = require('mongoose');
+const Actor = require('../models/Actor');
 
 const options = {
   headers: {
-    'User-Agent': 'MovieHub/1.0 (contact@moviehub.com)'
+    'User-Agent': 'MovieHub-Script/1.0'
   }
 };
 
@@ -76,6 +79,7 @@ async function downloadToBase64(imageUrl) {
 }
 
 async function run() {
+  await mongoose.connect(process.env.MONGO_URI);
   const actors = await Actor.find({ $or: [{ photo_url: { $exists: false } }, { photo_url: null }, { photo_url: '' }] });
   console.log(`Found ${actors.length} actors missing photos.`);
   

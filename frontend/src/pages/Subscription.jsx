@@ -1,177 +1,102 @@
-import React, { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Zap, Crown, Star } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
+import { Check, Crown, Sparkles, Star, Zap } from 'lucide-react';
+import useAuth from '../hooks/useAuth';
+import { PLANS } from '../lib/plans';
+import { cn, formatCurrency } from '../lib/utils';
 
-const plans = [
-  {
-    id: 'basic',
-    name: 'Basic',
-    icon: <Star className="w-8 h-8" />,
-    price: 4.99,
-    originalPrice: null,
-    color: 'from-gray-700 to-gray-800',
-    border: 'border-gray-600',
-    features: [
-      'Access to 100+ movies',
-      'HD quality streaming',
-      '1 screen at a time',
-      'No downloads',
-      'Email support',
-    ],
-    discount: null,
-  },
-  {
-    id: 'standard',
-    name: 'Standard',
-    icon: <Zap className="w-8 h-8 text-yellow-400" />,
-    price: 9.99,
-    originalPrice: 12.99,
-    color: 'from-primary/30 to-primary/10',
-    border: 'border-primary',
-    badge: 'Most Popular',
-    features: [
-      'Access to all movies & series',
-      'Full HD + 4K quality',
-      '2 screens simultaneously',
-      'No downloads',
-      'Priority support',
-      'Seasonal 20% discount',
-    ],
-    discount: 20,
-  },
-  {
-    id: 'premium',
-    name: 'Premium',
-    icon: <Crown className="w-8 h-8 text-yellow-400" />,
-    price: 14.99,
-    originalPrice: 19.99,
-    color: 'from-yellow-900/40 to-yellow-800/10',
-    border: 'border-yellow-500',
-    badge: 'Best Value',
-    features: [
-      'Unlimited access to everything',
-      '4K Ultra HD quality',
-      '4 screens simultaneously',
-      'No downloads',
-      '24/7 dedicated support',
-      'Seasonal 30% discount',
-      'Early access to new releases',
-      'Offline watch on mobile (coming soon)',
-    ],
-    discount: 30,
-  },
-];
+const ICONS = { basic: Star, standard: Zap, premium: Crown };
 
-const Subscription = () => {
-  const { user } = useContext(AuthContext);
+export default function Subscription() {
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const currentPlan = user?.subscribed ? user.plan : null;
 
-  const handleSubscribe = (plan) => {
-    if (!user) {
-      navigate('/signin');
-      return;
-    }
-    navigate(`/payment?plan=${plan.id}&price=${plan.price}`);
+  const choose = (planId) => {
+    if (!user) return navigate('/signin', { state: { from: { pathname: '/subscription' } } });
+    navigate(`/payment?plan=${planId}`);
   };
 
-  const currentPlan = user?.plan;
-  const isSubscribed = user?.subscribed;
-
   return (
-    <div className="min-h-screen pt-28 pb-20 px-6 md:px-12">
-      <div className="text-center mb-16">
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tighter mb-4">
-          {isSubscribed ? 'Manage Your ' : 'Choose Your '}<span className="text-primary">Plan</span>
+    <div className="mx-auto max-w-6xl px-6 pt-32">
+      <header className="mx-auto mb-14 max-w-2xl text-center">
+        <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-sm font-semibold text-red-300">
+          <Sparkles className="h-4 w-4" /> Seasonal offer - up to 25% off
+        </span>
+        <h1 className="mt-6 text-4xl font-black tracking-tight md:text-6xl">
+          {currentPlan ? 'Manage your plan' : 'Choose your plan'}
         </h1>
-        <p className="text-gray-400 text-lg max-w-xl mx-auto">
-          {isSubscribed 
-            ? `You are currently on the ${currentPlan?.charAt(0).toUpperCase() + currentPlan?.slice(1)} plan. Upgrade or switch anytime.`
-            : 'Unlock unlimited movies and series. Cancel anytime. Seasonal discounts applied automatically.'
-          }
+        <p className="mt-4 text-lg text-gray-400">
+          {currentPlan
+            ? <>You&apos;re on the <span className="font-semibold capitalize text-white">{currentPlan}</span> plan. Switch any time.</>
+            : 'Unlimited movies and series. No ads. Cancel anytime.'}
         </p>
-      </div>
+      </header>
 
-      {/* Seasonal Banner */}
-      <div className="max-w-5xl mx-auto mb-12 bg-gradient-to-r from-primary/30 to-yellow-500/20 border border-primary/50 rounded-2xl p-6 flex items-center gap-6">
-        <div className="text-4xl">🎉</div>
-        <div>
-          <h3 className="text-xl font-bold text-white mb-1">Seasonal Offer Active!</h3>
-          <p className="text-gray-300">Up to <span className="text-yellow-400 font-bold">30% OFF</span> on Standard & Premium plans. Limited time offer!</p>
-        </div>
-      </div>
+      <div className="grid gap-6 md:grid-cols-3">
+        {PLANS.map((plan) => {
+          const Icon = ICONS[plan.id];
+          const isCurrent = currentPlan === plan.id;
+          const featured = plan.id === 'standard';
 
-      {/* Plans */}
-      <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
-        {plans.map((plan) => {
-          const isCurrent = isSubscribed && currentPlan === plan.id;
           return (
             <div
               key={plan.id}
-              className={`relative bg-gradient-to-b ${plan.color} border-2 ${isCurrent ? 'border-green-500 shadow-[0_0_30px_rgba(34,197,94,0.2)]' : plan.border} rounded-2xl p-8 flex flex-col transition-all duration-300 hover:scale-105 hover:shadow-2xl hover:shadow-primary/20`}
+              className={cn(
+                'relative flex flex-col rounded-3xl border p-8 transition duration-300 hover:-translate-y-1',
+                isCurrent
+                  ? 'border-emerald-500/60 bg-emerald-500/[0.06]'
+                  : featured
+                    ? 'border-primary/60 bg-gradient-to-b from-primary/15 to-transparent shadow-2xl shadow-primary/10'
+                    : 'border-white/10 bg-white/[0.03]'
+              )}
             >
-              {isCurrent && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-green-500 text-white text-xs font-bold px-4 py-1 rounded-full flex items-center gap-1">
-                  <Check className="w-3 h-3" /> Current Plan
-                </div>
-              )}
-              {!isCurrent && plan.badge && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white text-xs font-bold px-4 py-1 rounded-full">
-                  {plan.badge}
-                </div>
+              {(isCurrent || plan.badge) && (
+                <span className={cn('absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-4 py-1 text-xs font-bold', isCurrent ? 'bg-emerald-500 text-black' : 'bg-primary')}>
+                  {isCurrent ? 'Current Plan' : plan.badge}
+                </span>
               )}
 
-              <div className="mb-6">
-                <div className="mb-3">{plan.icon}</div>
-                <h2 className="text-2xl font-bold">{plan.name}</h2>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-4xl font-extrabold">${plan.price}</span>
-                  <span className="text-gray-400">/month</span>
-                  {plan.originalPrice && (
-                    <span className="text-gray-500 line-through text-sm">${plan.originalPrice}</span>
-                  )}
-                </div>
-                {plan.discount && (
-                  <span className="inline-block mt-2 text-xs bg-green-500/20 text-green-400 font-bold px-3 py-1 rounded-full">
-                    SAVE {plan.discount}% THIS SEASON
-                  </span>
-                )}
+              <div className={cn('mb-5 grid h-12 w-12 place-items-center rounded-2xl', featured ? 'bg-primary/20 text-primary' : 'bg-white/10 text-yellow-400')}>
+                <Icon className="h-6 w-6" />
               </div>
+              <h2 className="text-2xl font-bold">{plan.name}</h2>
+              <p className="mt-1 text-sm text-gray-400">{plan.tagline}</p>
 
-              <ul className="space-y-3 mb-8 flex-1">
-                {plan.features.map((f, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm text-gray-300">
-                    <Check className="w-4 h-4 text-green-400 shrink-0 mt-0.5" />
-                    <span>{f}</span>
+              <div className="mt-6 flex items-baseline gap-2">
+                <span className="text-5xl font-black tracking-tight">{formatCurrency(plan.price)}</span>
+                <span className="text-gray-400">/mo</span>
+              </div>
+              {plan.originalPrice && (
+                <p className="mt-1 text-sm">
+                  <span className="text-gray-500 line-through">{formatCurrency(plan.originalPrice)}</span>{' '}
+                  <span className="font-semibold text-emerald-400">Save {Math.round((1 - plan.price / plan.originalPrice) * 100)}%</span>
+                </p>
+              )}
+
+              <ul className="my-8 flex-1 space-y-3">
+                {plan.features.map((f) => (
+                  <li key={f} className="flex items-start gap-3 text-sm text-gray-300">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> {f}
                   </li>
                 ))}
               </ul>
 
-              {isCurrent ? (
-                <button
-                  disabled
-                  className="w-full py-3 rounded-xl font-bold bg-green-500/20 text-green-400 border border-green-500/50 cursor-default"
-                >
-                  ✓ Active Plan
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleSubscribe(plan)}
-                  className={`w-full py-3 rounded-xl font-bold transition-all ${
-                    plan.id === 'standard' 
-                      ? 'bg-primary hover:bg-red-700 text-white' 
-                      : 'bg-secondary/80 hover:bg-secondary text-white border border-white/20'
-                  }`}
-                >
-                  {isSubscribed ? `Switch to ${plan.name}` : `Get ${plan.name}`}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={isCurrent}
+                onClick={() => choose(plan.id)}
+                className={cn('w-full py-3', featured && !isCurrent ? 'btn-primary' : 'btn-secondary', isCurrent && 'border-emerald-500/40 text-emerald-300')}
+              >
+                {isCurrent ? 'Active plan' : currentPlan ? `Switch to ${plan.name}` : `Get ${plan.name}`}
+              </button>
             </div>
           );
         })}
       </div>
+
+      <p className="mt-10 text-center text-sm text-gray-500">
+        Payments are processed securely by Stripe. This is a demo project running in Stripe test mode - no real money is charged.
+      </p>
     </div>
   );
-};
-
-export default Subscription;
+}

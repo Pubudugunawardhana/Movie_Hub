@@ -2,24 +2,92 @@
 
 @theme {
   --color-primary: #e50914;
-  --color-dark: #141414;
-  --color-secondary: #2f2f2f;
+  --color-dark: #0b0b0f;
+  --color-secondary: #1f1f25;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-fade-up: fade-up 0.5s ease-out both;
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 }
 
-body {
-  background-color: var(--color-dark);
-  color: white;
-  font-family: ui-sans-serif, system-ui, sans-serif;
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-dark text-white font-sans antialiased;
+  }
+  ::selection {
+    background: rgb(229 9 20 / 0.6);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
-.movie-card-gradient {
-  background: linear-gradient(to top, rgba(20, 20, 20, 0.9) 0%, rgba(20, 20, 20, 0) 100%);
-}
-
-.scrollbar-hide::-webkit-scrollbar {
+@utility scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
     display: none;
+  }
 }
-.scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.15) transparent;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-gray-500 transition
+      focus:border-primary/70 focus:bg-black/40 focus:outline-none focus:ring-2 focus:ring-primary/20;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-gray-300;
+  }
+  .btn-primary {
+    @apply btn bg-primary text-white shadow-lg shadow-primary/20 hover:bg-red-700;
+  }
+  .btn-secondary {
+    @apply btn border border-white/15 bg-white/5 text-white hover:bg-white/10;
+  }
+  .btn-danger {
+    @apply btn border border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500/20;
+  }
+  .card {
+    @apply rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm;
+  }
+}
+
+/* Swiper pagination theme */
+.hero-swiper .swiper-pagination-bullet {
+  background: white;
+  opacity: 0.4;
+}
+.hero-swiper .swiper-pagination-bullet-active {
+  background: var(--color-primary);
+  opacity: 1;
+  width: 24px;
+  border-radius: 4px;
 }

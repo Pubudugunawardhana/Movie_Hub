@@ -1,29 +1,26 @@
 const Category = require('../models/Category');
+const Movie = require('../models/Movie');
+const { escapeRegex } = require('../utils/helpers');
 
 exports.getCategories = async (req, res) => {
-  try {
-    const categories = await Category.find();
-    res.json(categories);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const categories = await Category.find().sort({ name: 1 });
+  res.json(categories);
 };
 
 exports.createCategory = async (req, res) => {
-  try {
-    const category = new Category({ name: req.body.name, category_id: Date.now() });
-    const savedCategory = await category.save();
-    res.status(201).json(savedCategory);
-  } catch (err) {
-    res.status(400).json({ message: err.message });
-  }
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.status(400).json({ message: 'Category name is required' });
+
+  const exists = await Category.findOne({ name: { $regex: `^${escapeRegex(name)}$`, $options: 'i' } });
+  if (exists) return res.status(409).json({ message: 'Category already exists' });
+
+  const category = await Category.create({ name, category_id: Date.now() });
+  res.status(201).json(category);
 };
 
 exports.deleteCategory = async (req, res) => {
-  try {
-    await Category.findByIdAndDelete(req.params.id);
-    res.json({ message: 'Category deleted' });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const category = await Category.findByIdAndDelete(req.params.id);
+  if (!category) return res.status(404).json({ message: 'Category not found' });
+  await Movie.updateMany({ category: category._id }, { $unset: { category: '' } });
+  res.json({ message: 'Category deleted' });
 };

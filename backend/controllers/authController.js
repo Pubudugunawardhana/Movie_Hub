@@ -1,144 +1,107 @@
-const User = require('../models/User');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const User = require('../models/User');
 const sendEmail = require('../utils/emailService');
+const { signToken, isValidEmail, EMAIL_COLLATION } = require('../utils/helpers');
+
+const MIN_PASSWORD = 6;
+
+const authResponse = (user) => ({ token: signToken(user._id), ...user.toPublicJSON() });
 
 exports.register = async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
-    let user = await User.findOne({ email });
-    if (user) return res.status(400).json({ message: 'User already exists' });
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    user = new User({ name, email, password: hashedPassword });
-    await user.save();
-
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
-    res.json({
-      token,
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      subscribed: user.subscribed,
-      plan: user.plan,
-    });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+  if (!name || !isValidEmail(email)) {
+    return res.status(400).json({ message: 'Please provide a valid name and email' });
   }
+  if (password.length < MIN_PASSWORD) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD} characters` });
+  }
+
+  const exists = await User.findOne({ email }).collation(EMAIL_COLLATION);
+  if (exists) return res.status(409).json({ message: 'An account with this email already exists' });
+
+  const user = await User.create({ name, email, password: await bcrypt.hash(password, 10) });
+  res.status(201).json(authResponse(user));
 };
 
 exports.login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return res.status(400).json({ message: 'Invalid credentials' });
-    if (!user.isActive) return res.status(403).json({ message: 'Your account has been deactivated. Please contact support.' });
+  const email = String(req.body.email || '').trim();
+  const password = String(req.body.password || '');
+  if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
-    res.json({
-      token,
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      subscribed: user.subscribed,
-      plan: user.plan,
-    });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+  const user = await User.findOne({ email }).collation(EMAIL_COLLATION);
+  // Same message for unknown email and wrong password (prevents account enumeration)
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    return res.status(401).json({ message: 'Invalid email or password' });
   }
+  if (!user.isActive) {
+    return res.status(403).json({ message: 'Your account has been deactivated. Please contact support.' });
+  }
+
+  res.json(authResponse(user));
 };
 
 exports.forgotPassword = async (req, res) => {
+  const genericMessage = 'If an account exists for that email, a reset link has been sent.';
+  const email = String(req.body.email || '').trim();
+  if (!isValidEmail(email)) return res.status(400).json({ message: 'Please provide a valid email' });
+
+  const user = await User.findOne({ email }).collation(EMAIL_COLLATION);
+  if (!user) return res.json({ message: genericMessage });
+
+  const resetToken = crypto.randomBytes(32).toString('hex');
+  user.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex');
+  user.resetPasswordExpire = Date.now() + 15 * 60 * 1000; // 15 minutes
+  await user.save({ validateBeforeSave: false });
+
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim();
+  const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
+
   try {
-    const user = await User.findOne({ email: req.body.email });
-    if (!user) {
-      return res.status(404).json({ message: 'There is no user with that email' });
-    }
-
-    // Get reset token
-    const resetToken = crypto.randomBytes(20).toString('hex');
-
-    // Hash and set to resetPasswordToken field
-    user.resetPasswordToken = crypto
-      .createHash('sha256')
-      .update(resetToken)
-      .digest('hex');
-
-    // Set expire
-    user.resetPasswordExpire = Date.now() + 10 * 60 * 1000; // 10 mins
-
-    await user.save({ validateBeforeSave: false });
-
-    // Create reset url
-    const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
-
-    const message = `You are receiving this email because you (or someone else) has requested the reset of a password. Please make a PUT request to: \n\n ${resetUrl}`;
-
-    try {
-      await sendEmail({
-        email: user.email,
-        subject: 'Password reset token',
-        message,
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #ddd; padding: 20px; border-radius: 10px;">
-            <h2 style="color: #e50914; text-align: center;">MovieHub Password Reset</h2>
-            <p>You requested a password reset. Please click the button below to reset your password. This link is valid for 10 minutes.</p>
-            <div style="text-align: center; margin: 30px 0;">
-              <a href="${resetUrl}" style="background-color: #e50914; color: white; padding: 15px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;">Reset Password</a>
-            </div>
-            <p>If you did not request this, please ignore this email.</p>
-            <hr style="border: 0; border-top: 1px solid #eee;">
-            <p style="font-size: 12px; color: #888; text-align: center;">MovieHub Team</p>
+    await sendEmail({
+      email: user.email,
+      subject: 'Reset your MovieHub password',
+      message: `You requested a password reset. Open this link within 15 minutes to choose a new password:\n\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #ddd; padding: 24px; border-radius: 12px;">
+          <h2 style="color: #e50914; text-align: center;">MovieHub Password Reset</h2>
+          <p>You requested a password reset. Click the button below to choose a new password. This link is valid for 15 minutes.</p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${resetUrl}" style="background-color: #e50914; color: white; padding: 14px 26px; text-decoration: none; border-radius: 8px; font-weight: bold;">Reset Password</a>
           </div>
-        `,
-      });
-
-      res.status(200).json({ message: 'Email sent' });
-    } catch (err) {
-      user.resetPasswordToken = undefined;
-      user.resetPasswordExpire = undefined;
-
-      await user.save({ validateBeforeSave: false });
-
-      return res.status(500).json({ message: 'Email could not be sent' });
-    }
+          <p>If you did not request this, please ignore this email.</p>
+          <hr style="border: 0; border-top: 1px solid #eee;">
+          <p style="font-size: 12px; color: #888; text-align: center;">MovieHub Team</p>
+        </div>`,
+    });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error('Reset email failed:', err.message);
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpire = undefined;
+    await user.save({ validateBeforeSave: false });
+    return res.status(500).json({ message: 'Email could not be sent. Please try again later.' });
   }
+
+  res.json({ message: genericMessage });
 };
 
 exports.resetPassword = async (req, res) => {
-  try {
-    // Get hashed token
-    const resetPasswordToken = crypto
-      .createHash('sha256')
-      .update(req.params.token)
-      .digest('hex');
-
-    const user = await User.findOne({
-      resetPasswordToken,
-      resetPasswordExpire: { $gt: Date.now() },
-    });
-
-    if (!user) {
-      return res.status(400).json({ message: 'Invalid or expired token' });
-    }
-
-    // Set new password
-    user.password = await bcrypt.hash(req.body.password, 10);
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpire = undefined;
-
-    await user.save();
-
-    res.status(200).json({ message: 'Password reset success' });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+  const password = String(req.body.password || '');
+  if (password.length < MIN_PASSWORD) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD} characters` });
   }
+
+  const hashed = crypto.createHash('sha256').update(req.params.token).digest('hex');
+  const user = await User.findOne({ resetPasswordToken: hashed, resetPasswordExpire: { $gt: Date.now() } });
+  if (!user) return res.status(400).json({ message: 'This reset link is invalid or has expired' });
+
+  user.password = await bcrypt.hash(password, 10);
+  user.resetPasswordToken = undefined;
+  user.resetPasswordExpire = undefined;
+  await user.save();
+
+  res.json({ message: 'Password reset successful. You can now sign in.' });
 };

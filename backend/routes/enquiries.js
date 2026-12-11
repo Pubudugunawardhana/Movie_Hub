@@ -1,49 +1,38 @@
 const express = require('express');
-const router = express.Router();
 const Enquiry = require('../models/Enquiry');
 const { protect, admin } = require('../middleware/auth');
 
-// Public - submit enquiry
+const router = express.Router();
+
+// Public - submit an enquiry
 router.post('/', async (req, res) => {
-  try {
-    const { name, email, message } = req.body;
-    const enquiry = new Enquiry({ name, email, message });
-    await enquiry.save();
-    res.status(201).json({ message: 'Enquiry submitted successfully' });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const { name, email, message } = req.body;
+  await Enquiry.create({ name, email, message });
+  res.status(201).json({ message: 'Enquiry submitted successfully' });
 });
 
-// Admin - get all enquiries
+// Admin - list enquiries
 router.get('/', protect, admin, async (req, res) => {
-  try {
-    const enquiries = await Enquiry.find().sort({ createdAt: -1 });
-    res.json(enquiries);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const enquiries = await Enquiry.find().sort({ createdAt: -1 });
+  res.json(enquiries);
 });
 
 // Admin - update status
 router.put('/:id', protect, admin, async (req, res) => {
-  try {
-    const enquiry = await Enquiry.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true });
-    res.json(enquiry);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const enquiry = await Enquiry.findByIdAndUpdate(
+    req.params.id,
+    { status: req.body.status },
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+  res.json(enquiry);
 });
 
 // Admin - delete enquiry
 router.delete('/:id', protect, admin, async (req, res) => {
-  try {
-    const enquiry = await Enquiry.findByIdAndDelete(req.params.id);
-    if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
-    res.json({ message: 'Enquiry deleted' });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const enquiry = await Enquiry.findByIdAndDelete(req.params.id);
+  if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+  res.json({ message: 'Enquiry deleted' });
 });
 
 module.exports = router;

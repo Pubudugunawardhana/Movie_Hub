@@ -1,145 +1,158 @@
-import React, { useState, useEffect, useContext } from 'react';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
-import { Play, Info, Film, LogIn, UserPlus } from 'lucide-react';
-import { AuthContext } from '../context/AuthContext';
-import MovieRow from '../components/MovieRow';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay, EffectFade, Navigation, Pagination } from 'swiper/modules';
+import { Autoplay, EffectFade, Pagination } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/effect-fade';
-import 'swiper/css/navigation';
 import 'swiper/css/pagination';
+import { Bot, Calendar, Clock, CreditCard, Info, MessageSquareText, Play, ShieldCheck, Star } from 'lucide-react';
+import useApi from '../hooks/useApi';
+import useAuth from '../hooks/useAuth';
+import MovieRow from '../components/MovieRow';
+import EmptyState from '../components/EmptyState';
+import { formatRuntime, onPosterError, posterOf, yearOf } from '../lib/utils';
 
-const Home = () => {
-  const [movies, setMovies] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const { user } = useContext(AuthContext);
-  const navigate = useNavigate();
+const byRating = (a, b) => (b.ibm_rating || 0) - (a.ibm_rating || 0);
+const byRelease = (a, b) => new Date(b.release_date || 0) - new Date(a.release_date || 0);
 
-  useEffect(() => {
-    const fetchMovies = async () => {
-      try {
-        const res = await axios.get('http://localhost:5000/api/movies');
-        setMovies(res.data);
-        setLoading(false);
-      } catch (err) {
-        console.error('Error fetching movies:', err);
-        setLoading(false);
-      }
+function HeroSlide({ movie }) {
+  return (
+    <div className="relative h-full w-full">
+      <img src={posterOf(movie)} onError={onPosterError} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-[0.35]" />
+      <div className="absolute inset-0 bg-gradient-to-r from-dark via-dark/70 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-dark via-transparent to-dark/30" />
+
+      <div className="relative mx-auto flex h-full max-w-[1600px] items-center gap-12 px-6 pt-16 md:px-12">
+        <div className="max-w-2xl animate-fade-up">
+          {movie.category?.name && (
+            <span className="mb-4 inline-block rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-red-300">
+              {movie.category.name}
+            </span>
+          )}
+          <h1 className="text-4xl font-black leading-[1.05] tracking-tight drop-shadow-lg sm:text-5xl md:text-7xl">{movie.title}</h1>
+          <div className="mt-5 flex flex-wrap items-center gap-4 text-sm text-gray-300">
+            {movie.ibm_rating > 0 && (
+              <span className="flex items-center gap-1 font-semibold text-yellow-400">
+                <Star className="h-4 w-4 fill-current" /> {Number(movie.ibm_rating).toFixed(1)}
+              </span>
+            )}
+            {yearOf(movie.release_date) && <span className="flex items-center gap-1"><Calendar className="h-4 w-4" /> {yearOf(movie.release_date)}</span>}
+            {movie.runtime_minutes > 0 && <span className="flex items-center gap-1"><Clock className="h-4 w-4" /> {formatRuntime(movie.runtime_minutes)}</span>}
+            <span className="rounded border border-white/30 px-1.5 text-xs uppercase">{movie.language}</span>
+          </div>
+          <p className="mt-5 line-clamp-3 max-w-xl text-base leading-relaxed text-gray-300 md:text-lg">{movie.summary}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to={`/watch/${movie.movie_id}`} className="btn bg-white px-7 py-3 text-black hover:bg-gray-200">
+              <Play className="h-5 w-5 fill-current" /> Watch Trailer
+            </Link>
+            <Link to={`/movie/${movie.movie_id}`} className="btn border border-white/20 bg-white/10 px-7 py-3 backdrop-blur hover:bg-white/20">
+              <Info className="h-5 w-5" /> More Info
+            </Link>
+          </div>
+        </div>
+
+        <img
+          src={posterOf(movie)}
+          onError={onPosterError}
+          alt={movie.title}
+          className="ml-auto hidden aspect-[2/3] w-72 rotate-2 rounded-2xl object-cover shadow-2xl ring-1 ring-white/20 lg:block xl:w-80"
+        />
+      </div>
+    </div>
+  );
+}
+
+const FEATURES = [
+  { icon: Bot, title: 'AI Movie Assistant', text: 'Ask our Gemini-powered assistant for recommendations in English or Sinhala.' },
+  { icon: MessageSquareText, title: 'Reviews & Ratings', text: 'Rate titles and read what the community thinks before you watch.' },
+  { icon: CreditCard, title: 'Secure Payments', text: 'Subscriptions are processed with Stripe - cancel anytime.' },
+  { icon: ShieldCheck, title: 'Stream Anywhere', text: 'A fast, responsive experience on mobile, tablet and desktop.' },
+];
+
+export default function Home() {
+  const { user } = useAuth();
+  const { data: movies = [], loading, error, reload } = useApi('/movies');
+
+  const rows = useMemo(() => {
+    const films = movies.filter((m) => m.type !== 'series');
+    return {
+      hero: [...movies].sort(byRating).slice(0, 5),
+      topRated: [...films].sort(byRating),
+      latest: [...movies].sort(byRelease).slice(0, 15),
+      series: movies.filter((m) => m.type === 'series'),
+      free: movies.filter((m) => m.is_sample),
     };
-    fetchMovies();
-  }, []);
-
-  const heroMovies = movies.slice(0, 3);
-  const trendingMovies = movies.filter(m => m.type !== 'series');
-  const series = movies.filter(m => m.type === 'series');
-  const sampleMovies = movies.filter(m => m.is_sample);
+  }, [movies]);
 
   return (
-    <div className="min-h-screen bg-dark">
-      {/* Hero Section Slideshow */}
-      <section className="relative h-[100vh]">
-        {heroMovies.length > 0 ? (
-          <div className="relative w-full h-full flex items-center px-6 md:px-12 pt-20">
-            <div className="absolute inset-0 z-0">
-              <img 
-                src={heroMovies[0].poster_url || `https://images.unsplash.com/photo-1440404653325-ab127d49abc1?auto=format&fit=crop&q=80&w=2000`} 
-                alt="Hero Background"
-                className="w-full h-full object-cover brightness-50"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-dark via-dark/80 to-dark/40"></div>
-              <div className="absolute inset-0 bg-gradient-to-t from-dark via-dark/20 to-transparent"></div>
-            </div>
-
-            <div className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              {/* Left Content */}
-              <div className="max-w-2xl">
-                <h1 className="text-5xl md:text-7xl font-extrabold mb-6 tracking-tighter drop-shadow-lg leading-tight text-white">
-                  Welcome to <span className="text-[#E50914]">Movie Hub</span>
-                </h1>
-                <p className="text-lg md:text-xl text-gray-300 mb-10 drop-shadow-md font-medium leading-relaxed">
-                  Experience the ultimate entertainment with our exclusive collection of blockbusters, trending series, and cinematic masterpieces.
-                </p>
-                
-                {user ? (
-                   <div className="flex gap-4">
-                     <button onClick={() => {
-                        document.getElementById('trending-movies')?.scrollIntoView({ behavior: 'smooth' });
-                     }} className="flex items-center justify-center gap-3 bg-[#E50914] text-white px-8 py-4 rounded-full md:text-lg font-bold hover:bg-red-700 hover:scale-105 transition-all duration-300 shadow-[0_0_20px_rgba(229,9,20,0.4)]">
-                       <Film className="fill-current w-6 h-6" /> Browse Movies
-                     </button>
-                   </div>
-                ) : (
-                  <div className="flex flex-wrap gap-4">
-                    <button onClick={() => navigate('/signin')} className="flex items-center justify-center gap-3 bg-[#E50914] text-white px-8 py-4 rounded-full md:text-lg font-bold hover:bg-red-700 hover:scale-105 transition-all duration-300 shadow-[0_0_20px_rgba(229,9,20,0.4)]">
-                      <LogIn className="w-5 h-5" /> Sign In
-                    </button>
-                    <button onClick={() => navigate('/signup')} className="flex items-center justify-center gap-3 bg-white/10 backdrop-blur-md border border-white/20 text-white px-8 py-4 rounded-full md:text-lg font-bold hover:bg-white/20 hover:scale-105 transition-all duration-300">
-                      <UserPlus className="w-5 h-5" /> Sign Up
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Content - Trending Movie Cards */}
-              <div className="hidden lg:flex flex-col gap-6 max-h-[70vh] overflow-y-auto pr-4 scrollbar-hide">
-                {movies.slice(0, 3).map(movie => (
-                  <div key={movie.movie_id} onClick={() => navigate(`/movie/${movie.movie_id}`)} className="bg-black/60 backdrop-blur-md border border-white/10 rounded-xl flex overflow-hidden cursor-pointer hover:border-[#E50914]/50 transition-all hover:scale-[1.02] group shadow-2xl">
-                    <img src={movie.poster_url || `https://images.unsplash.com/photo-1440404653325-ab127d49abc1?auto=format&fit=crop&q=80&w=200`} alt={movie.title} className="w-32 h-44 object-cover group-hover:brightness-110 transition-all" />
-                    <div className="p-5 flex flex-col justify-center">
-                      <h3 className="text-xl font-bold text-white mb-2 line-clamp-2">{movie.title}</h3>
-                      <div className="flex items-center gap-3 text-xs text-gray-400 mb-4">
-                         <span className="bg-white/10 px-2 py-1 rounded font-semibold text-white">{movie.release_date ? new Date(movie.release_date).getFullYear() : '2023'}</span>
-                         {movie.runtime_minutes && <span className="font-semibold">{movie.runtime_minutes} min</span>}
-                      </div>
-                      <div className="flex items-center gap-2 text-[#E50914] font-bold text-sm group-hover:text-red-400 transition-colors">
-                        <Play className="w-4 h-4 fill-current" /> Watch Trailer
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+    <div>
+      <section className="relative h-[88vh] min-h-[560px] w-full">
+        {loading ? (
+          <div className="h-full w-full animate-pulse bg-gradient-to-br from-white/[0.04] to-transparent" />
+        ) : rows.hero.length > 0 ? (
+          <Swiper
+            className="hero-swiper h-full"
+            modules={[Autoplay, EffectFade, Pagination]}
+            effect="fade"
+            loop={rows.hero.length > 1}
+            autoplay={{ delay: 6000, disableOnInteraction: false }}
+            pagination={{ clickable: true }}
+          >
+            {rows.hero.map((movie) => (
+              <SwiperSlide key={movie._id}>
+                <HeroSlide movie={movie} />
+              </SwiperSlide>
+            ))}
+          </Swiper>
         ) : (
-          <div className="w-full h-full flex items-center px-6 md:px-12 bg-dark">
-             <div className="relative z-10 max-w-2xl">
-                <h1 className="text-5xl md:text-7xl font-extrabold mb-4 tracking-tighter">Welcome to MovieHub</h1>
-                <p className="text-lg text-gray-300 mb-8">Loading amazing content for you...</p>
-             </div>
+          <div className="mx-auto flex h-full max-w-[1600px] items-center px-6 md:px-12">
+            <div className="max-w-2xl">
+              <h1 className="text-5xl font-black tracking-tight md:text-7xl">
+                Welcome to Movie<span className="text-primary">Hub</span>
+              </h1>
+              <p className="mt-4 text-lg text-gray-400">
+                {error ? error : 'No titles have been added yet. Check back soon!'}
+              </p>
+              {error && <button type="button" onClick={reload} className="btn-primary mt-6">Try again</button>}
+            </div>
           </div>
         )}
       </section>
 
-      {/* Site Description */}
-      <section className="relative z-20 px-6 md:px-12 py-12 bg-dark/80 border-y border-secondary/30 backdrop-blur-sm -mt-32 mb-10 mx-6 md:mx-12 rounded-xl">
-        <div className="flex flex-col md:flex-row items-center gap-8">
-          <div className="bg-primary/20 p-4 rounded-full">
-            <Film className="w-12 h-12 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold mb-2">The Ultimate Movie Experience</h2>
-            <p className="text-gray-400">
-              MovieHub offers thousands of recently released movies, exclusive series, and sample trailers. 
-              Search by language, explore categories, and enjoy uninterrupted streaming without downloads.
-            </p>
-          </div>
-        </div>
-      </section>
+      <div className="relative z-10 mx-auto -mt-16 max-w-[1600px] space-y-12 px-6 md:px-12">
+        <MovieRow id="top-rated" title="Top Rated" movies={rows.topRated} loading={loading} />
+        <MovieRow title="Latest Releases" movies={rows.latest} loading={loading} />
+        <MovieRow title="Popular Series" movies={rows.series} />
+        <MovieRow title="Free to Watch" movies={rows.free} />
 
-      {/* Movie Rows */}
-      <div className="relative z-20 px-6 md:px-12 space-y-12 pb-20">
-        
-        <div id="trending-movies">
-          <MovieRow title="Trending Movies" movies={trendingMovies} />
-        </div>
-        {series.length > 0 && <MovieRow title="Popular Series" movies={series} />}
-        {sampleMovies.length > 0 && <MovieRow title="Sample Movies & Trailers" movies={sampleMovies} />}
-        
+        {!loading && !error && movies.length === 0 && (
+          <EmptyState title="Library is empty" description="An admin can add movies from the dashboard." />
+        )}
+
+        <section className="grid gap-4 pt-8 sm:grid-cols-2 lg:grid-cols-4">
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="card p-6 transition hover:border-primary/40">
+              <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-primary/15 text-primary">
+                <Icon className="h-5 w-5" />
+              </div>
+              <h3 className="font-semibold">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-400">{text}</p>
+            </div>
+          ))}
+        </section>
+
+        {!user?.subscribed && (
+          <section className="relative overflow-hidden rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/25 via-red-950/40 to-transparent p-8 md:p-12">
+            <div className="max-w-xl">
+              <h2 className="text-3xl font-black tracking-tight md:text-4xl">Unlimited entertainment from $4.99/month</h2>
+              <p className="mt-3 text-gray-300">Pick a plan that suits you. Upgrade, downgrade or cancel at any time.</p>
+              <Link to={user ? '/subscription' : '/signup'} className="btn-primary mt-6 px-7 py-3">
+                {user ? 'View Plans' : 'Create Free Account'}
+              </Link>
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
-};
-
-export default Home;
+}
