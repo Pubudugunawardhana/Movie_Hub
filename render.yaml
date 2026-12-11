@@ -1,0 +1,36 @@
+# Render Blueprint - deploys the MovieHub API as a free web service.
+# Dashboard -> New -> Blueprint -> select this repo. Secrets marked `sync: false`
+# are entered in the Render dashboard (never commit them).
+services:
+  - type: web
+    name: moviehub-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: EMAIL_SERVICE
+        value: gmail
+      - key: MONGO_URI
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false

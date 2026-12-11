@@ -110,6 +110,15 @@ npm run dev                  # http://localhost:5173
 ### Test payment
 Use Stripe's test card **4242 4242 4242 4242** with any future expiry date and any CVC.
 
+## ☁️ Deployment
+
+| Part | Host |
+|------|------|
+| API (`backend/`) | [Render](https://render.com) free web service, configured in [`render.yaml`](render.yaml) |
+| Database | MongoDB Atlas |
+
+> The API runs on Render's free tier, so the first request after a period of inactivity can take ~30-60 seconds while the server wakes up.
+
 ## 📡 API overview
 
 | Method | Endpoint | Access |
