@@ -1,7 +1,10 @@
+const mongoose = require('mongoose');
 const Movie = require('../models/Movie');
+const Actor = require('../models/Actor');
 const Review = require('../models/Review');
 const { toDataUrl } = require('../middleware/upload');
 const { escapeRegex } = require('../utils/helpers');
+const { movieWithMedia, sendImage, stripImage } = require('../utils/media');
 
 const EDITABLE_FIELDS = [
   'title', 'summary', 'director', 'language', 'type', 'trailer_url',
@@ -29,25 +32,54 @@ const buildMovieData = (body, file) => {
   return data;
 };
 
-const populate = (query) => query.populate('category').populate('actors');
+// Light-weight list query: posters stay in the DB, served by /:id/poster
+const listMovies = async (match, sort) => {
+  const movies = await Movie.aggregate([
+    { $match: match },
+    { $sort: sort },
+    { $set: { poster_url: stripImage('poster_url') } },
+  ]);
+  return Movie.populate(movies, { path: 'category' });
+};
 
+const toObjectId = (value) =>
+  mongoose.isValidObjectId(value) ? new mongoose.Types.ObjectId(String(value)) : null;
+
+// List views don't need cast details, so actors stay as ids here
 exports.getAllMovies = async (req, res) => {
-  const movies = await populate(Movie.find().sort({ createdAt: -1 }));
-  res.json(movies);
+  const movies = await listMovies({}, { createdAt: -1 });
+  res.json(movies.map((m) => movieWithMedia(req, m)));
 };
 
 exports.getMovieById = async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) return res.status(400).json({ message: 'Invalid movie id' });
 
-  const movie = await populate(Movie.findOne({ movie_id: id }));
+  const [movie] = await listMovies({ movie_id: id }, { _id: 1 });
   if (!movie) return res.status(404).json({ message: 'Movie not found' });
-  res.json(movie);
+
+  // Cast without photo bytes, kept in the movie's order
+  const ids = (movie.actors || []).filter((a) => mongoose.isValidObjectId(a));
+  const actors = await Actor.aggregate([
+    { $match: { _id: { $in: ids } } },
+    { $set: { photo_url: stripImage('photo_url') } },
+  ]);
+  const byId = new Map(actors.map((a) => [String(a._id), a]));
+  movie.actors = ids.map((a) => byId.get(String(a))).filter(Boolean);
+
+  res.json(movieWithMedia(req, movie));
+};
+
+exports.getMoviePoster = async (req, res) => {
+  const movie = await Movie.findOne({ movie_id: Number(req.params.id) }).select('poster_url').lean();
+  sendImage(res, movie?.poster_url);
 };
 
 exports.getMoviesByCategory = async (req, res) => {
-  const movies = await Movie.find({ category: req.params.categoryId }).populate('category');
-  res.json(movies);
+  const categoryId = toObjectId(req.params.categoryId);
+  if (!categoryId) return res.status(400).json({ message: 'Invalid category id' });
+  const movies = await listMovies({ category: categoryId }, { createdAt: -1 });
+  res.json(movies.map((m) => movieWithMedia(req, m)));
 };
 
 exports.searchMovies = async (req, res) => {
@@ -55,11 +87,14 @@ exports.searchMovies = async (req, res) => {
   const filter = {};
   if (query) filter.title = { $regex: escapeRegex(String(query).slice(0, 100)), $options: 'i' };
   if (language) filter.language = String(language);
-  if (category) filter.category = String(category);
   if (type) filter.type = String(type);
+  if (category) {
+    filter.category = toObjectId(category);
+    if (!filter.category) return res.status(400).json({ message: 'Invalid category id' });
+  }
 
-  const movies = await Movie.find(filter).populate('category').sort({ ibm_rating: -1 });
-  res.json(movies);
+  const movies = await listMovies(filter, { ibm_rating: -1, _id: 1 });
+  res.json(movies.map((m) => movieWithMedia(req, m)));
 };
 
 exports.createMovie = async (req, res) => {
@@ -71,7 +106,7 @@ exports.createMovie = async (req, res) => {
   data.movie_id = (last?.movie_id || 0) + 1;
 
   const movie = await Movie.create(data);
-  res.status(201).json(movie);
+  res.status(201).json(movieWithMedia(req, movie));
 };
 
 exports.updateMovie = async (req, res) => {
@@ -87,7 +122,7 @@ exports.updateMovie = async (req, res) => {
     runValidators: true,
   });
   if (!movie) return res.status(404).json({ message: 'Movie not found' });
-  res.json(movie);
+  res.json(movieWithMedia(req, movie));
 };
 
 exports.deleteMovie = async (req, res) => {

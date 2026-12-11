@@ -4,7 +4,8 @@ export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/a
 export const AUTH_STORAGE_KEY = 'userInfo';
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 
-const api = axios.create({ baseURL: API_URL, timeout: 30000 });
+// Generous timeout: the free-tier API can take up to a minute to wake up
+const api = axios.create({ baseURL: API_URL, timeout: 90000 });
 
 export const getStoredAuth = () => {
   try {
@@ -35,7 +36,8 @@ api.interceptors.response.use(
 );
 
 export const getErrorMessage = (error, fallback = 'Something went wrong. Please try again.') => {
-  if (error?.code === 'ERR_NETWORK') return 'Cannot reach the server. Is the backend running?';
+  if (error?.code === 'ECONNABORTED') return 'The server is waking up (free hosting). Please try again in a few seconds.';
+  if (error?.code === 'ERR_NETWORK') return 'Cannot reach the server. Please check your connection and try again.';
   return error?.response?.data?.message || error?.message || fallback;
 };
 

@@ -1,10 +1,19 @@
 const Actor = require('../models/Actor');
 const Movie = require('../models/Movie');
 const { toDataUrl } = require('../middleware/upload');
+const { actorWithMedia, sendImage, stripImage } = require('../utils/media');
 
 exports.getActors = async (req, res) => {
-  const actors = await Actor.find().sort({ name: 1 });
-  res.json(actors);
+  const actors = await Actor.aggregate([
+    { $sort: { name: 1 } },
+    { $set: { photo_url: stripImage('photo_url') } },
+  ]);
+  res.json(actors.map((a) => actorWithMedia(req, a)));
+};
+
+exports.getActorPhoto = async (req, res) => {
+  const actor = await Actor.findById(req.params.id).select('photo_url').lean();
+  sendImage(res, actor?.photo_url);
 };
 
 exports.createActor = async (req, res) => {
@@ -16,7 +25,7 @@ exports.createActor = async (req, res) => {
     actor_id: Date.now(),
     ...(req.file && { photo_url: toDataUrl(req.file) }),
   });
-  res.status(201).json(actor);
+  res.status(201).json(actorWithMedia(req, actor));
 };
 
 exports.updateActor = async (req, res) => {
@@ -30,7 +39,7 @@ exports.updateActor = async (req, res) => {
 
   const actor = await Actor.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true });
   if (!actor) return res.status(404).json({ message: 'Actor not found' });
-  res.json(actor);
+  res.json(actorWithMedia(req, actor));
 };
 
 exports.deleteActor = async (req, res) => {

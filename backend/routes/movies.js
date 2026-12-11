@@ -9,6 +9,7 @@ const router = express.Router();
 router.get('/search', movieController.searchMovies);
 router.get('/category/:categoryId', movieController.getMoviesByCategory);
 router.get('/', movieController.getAllMovies);
+router.get('/:id/poster', movieController.getMoviePoster);
 router.get('/:id', movieController.getMovieById);
 
 // Admin

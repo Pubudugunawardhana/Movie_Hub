@@ -5,6 +5,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
+const compression = require('compression');
 const { rateLimit } = require('express-rate-limit');
 
 const { notFound, errorHandler } = require('./middleware/error');
@@ -29,6 +30,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: CLIENT_ORIGINS, credentials: true }));
+app.use(compression());
 // Posters/actor photos are sent as multipart, so JSON bodies stay small.
 app.use(express.json({ limit: '1mb' }));
 
