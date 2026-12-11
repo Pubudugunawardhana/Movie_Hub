@@ -114,6 +114,7 @@ Use Stripe's test card **4242 4242 4242 4242** with any future expiry date and a
 
 | Part | Host |
 |------|------|
+| Frontend (`frontend/`) | [Vercel](https://vercel.com) - `vercel.json` rewrites all routes to the SPA |
 | API (`backend/`) | [Render](https://render.com) free web service, configured in [`render.yaml`](render.yaml) |
 | Database | MongoDB Atlas |
 
